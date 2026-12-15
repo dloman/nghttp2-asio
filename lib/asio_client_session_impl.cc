@@ -64,9 +64,18 @@ session_impl::~session_impl() {
   nghttp2_session_del(session_);
 }
 
+void session_impl::start_connect_timeout() {
+  deadline_.expires_after(connect_timeout_);
+
+  auto self = shared_from_this();
+  deadline_.async_wait([self](const boost::system::error_code &) {
+    self->handle_deadline();
+  });
+}
+
 void session_impl::start_resolve(const std::string &host,
                                  const std::string &service) {
-  deadline_.expires_after(connect_timeout_);
+  start_connect_timeout();
 
   auto self = shared_from_this();
 
@@ -80,11 +89,11 @@ void session_impl::start_resolve(const std::string &host,
 
                             self->start_connect(std::move(results));
                           });
-
-  deadline_.async_wait([self](const boost::system::error_code &) {
-    self->handle_deadline();
-  });
 }
+
+void session_impl::start_connect(tcp::resolver::results_type) {}
+
+void session_impl::on_connected_socket() {}
 
 void session_impl::handle_deadline() {
   if (stopped_) {
@@ -127,7 +136,7 @@ void session_impl::connected(tcp::endpoint endpoint) {
     return;
   }
 
-  socket().set_option(boost::asio::ip::tcp::no_delay(true));
+  on_connected_socket();
 
   do_write();
   do_read();

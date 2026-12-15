@@ -28,6 +28,7 @@
 
 #include "asio_client_session_tcp_impl.h"
 #include "asio_client_session_tls_impl.h"
+#include "asio_client_session_uds_impl.h"
 #include "asio_common.h"
 #include "template.h"
 
@@ -120,6 +121,27 @@ session::session(const boost::asio::any_io_executor &ex,
     : impl_(std::make_shared<session_tls_impl>(ex, tls_ctx, host, service,
                                                connect_timeout)) {
   impl_->start_resolve(host, service);
+}
+
+session::session(boost::asio::io_context &io_context,
+                 const boost::asio::local::stream_protocol::endpoint &endpoint)
+    : session(io_context.get_executor(), endpoint) {}
+
+session::session(boost::asio::io_context &io_context,
+                 const boost::asio::local::stream_protocol::endpoint &endpoint,
+                 std::chrono::nanoseconds connect_timeout)
+    : session(io_context.get_executor(), endpoint, connect_timeout) {}
+
+session::session(const boost::asio::any_io_executor &ex,
+                 const boost::asio::local::stream_protocol::endpoint &endpoint)
+    : session(ex, endpoint, std::chrono::seconds(60)) {}
+
+session::session(const boost::asio::any_io_executor &ex,
+                 const boost::asio::local::stream_protocol::endpoint &endpoint,
+                 std::chrono::nanoseconds connect_timeout) {
+  auto uds_impl = std::make_shared<session_uds_impl>(ex, connect_timeout);
+  impl_ = uds_impl;
+  uds_impl->start_connect_unix(endpoint);
 }
 
 session::~session() {}

@@ -229,6 +229,18 @@ public:
           boost::asio::ssl::context &tls_context, const std::string &host,
           const std::string &service, std::chrono::nanoseconds connect_timeout);
 
+  // Starts cleartext HTTP/2 session over a Unix domain socket.
+  session(boost::asio::io_context &io_context,
+          const boost::asio::local::stream_protocol::endpoint &endpoint);
+  session(boost::asio::io_context &io_context,
+          const boost::asio::local::stream_protocol::endpoint &endpoint,
+          std::chrono::nanoseconds connect_timeout);
+  session(const boost::asio::any_io_executor &ex,
+          const boost::asio::local::stream_protocol::endpoint &endpoint);
+  session(const boost::asio::any_io_executor &ex,
+          const boost::asio::local::stream_protocol::endpoint &endpoint,
+          std::chrono::nanoseconds connect_timeout);
+
   ~session();
 
   session(session &&other) noexcept;

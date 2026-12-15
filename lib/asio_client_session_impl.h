@@ -56,6 +56,7 @@ public:
   virtual ~session_impl();
 
   void start_resolve(const std::string &host, const std::string &service);
+  void start_connect_timeout();
 
   void connected(tcp::endpoint endpoint);
   void not_connected(const boost::system::error_code &ec);
@@ -83,8 +84,8 @@ public:
                         const std::string &method, const std::string &uri,
                         generator_cb cb, header_map h, priority_spec spec);
 
-  virtual void start_connect(tcp::resolver::results_type results) = 0;
-  virtual tcp::socket &socket() = 0;
+  virtual void start_connect(tcp::resolver::results_type results);
+  virtual void on_connected_socket();
   virtual void read_socket(
       std::function<void(const boost::system::error_code &ec, std::size_t n)>
           h) = 0;

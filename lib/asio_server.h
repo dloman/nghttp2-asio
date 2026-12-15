@@ -80,6 +80,11 @@ public:
                    boost::asio::ssl::context *tls_context,
                    const std::string &address, const std::string &port,
                    int backlog, serve_mux &mux, bool asynchronous = false);
+
+  boost::system::error_code
+  listen_and_serve_unix(boost::system::error_code &ec,
+                        const std::string &path, int backlog, serve_mux &mux,
+                        bool asynchronous = false);
   void join();
   void stop_listening();
   void stop();
@@ -93,11 +98,16 @@ private:
   void start_accept(tcp::acceptor &acceptor, serve_mux &mux);
   void start_accept(boost::asio::ssl::context &tls_context,
                     tcp::acceptor &acceptor, serve_mux &mux);
+  void start_accept(boost::asio::local::stream_protocol::acceptor &acceptor,
+                    serve_mux &mux);
 
   boost::system::error_code bind_and_listen(boost::system::error_code &ec,
                                             const std::string &address,
                                             const std::string &port,
                                             int backlog);
+  boost::system::error_code bind_and_listen_unix(boost::system::error_code &ec,
+                                                 const std::string &path,
+                                                 int backlog);
 
   boost::asio::io_context &get_io_context();
   void track_connection(std::function<void()> stop_fn);
@@ -115,6 +125,7 @@ private:
   // use from two threads at once.
   std::mutex acceptors_mutex_;
   std::vector<tcp::acceptor> acceptors_;
+  std::vector<boost::asio::local::stream_protocol::acceptor> unix_acceptors_;
   std::unique_ptr<boost::asio::ssl::context> ssl_ctx_;
 
   std::chrono::nanoseconds tls_handshake_timeout_;

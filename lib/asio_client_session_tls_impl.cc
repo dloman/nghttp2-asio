@@ -80,7 +80,9 @@ void session_tls_impl::start_connect(tcp::resolver::results_type results) {
       });
 }
 
-tcp::socket &session_tls_impl::socket() { return socket_.next_layer(); }
+void session_tls_impl::on_connected_socket() {
+  socket_.next_layer().set_option(boost::asio::ip::tcp::no_delay(true));
+}
 
 void session_tls_impl::read_socket(
     std::function<void(const boost::system::error_code &ec, std::size_t n)> h) {

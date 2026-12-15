@@ -62,6 +62,25 @@ inline X509 *verified_peer_certificate(boost::asio::ip::tcp::socket &) {
   return nullptr;
 }
 
+inline X509 *
+verified_peer_certificate(boost::asio::local::stream_protocol::socket &) {
+  return nullptr;
+}
+
+template <typename Executor>
+inline boost::asio::ip::tcp::endpoint remote_tcp_endpoint(
+    boost::asio::basic_socket<boost::asio::ip::tcp, Executor> &socket,
+    boost::system::error_code &ec) {
+  return socket.remote_endpoint(ec);
+}
+
+template <typename Executor>
+inline boost::asio::ip::tcp::endpoint remote_tcp_endpoint(
+    boost::asio::basic_socket<boost::asio::local::stream_protocol, Executor> &,
+    boost::system::error_code &) {
+  return {};
+}
+
 inline X509 *verified_peer_certificate(
     boost::asio::ssl::stream<boost::asio::ip::tcp::socket> &socket) {
   SSL *ssl = socket.native_handle();
@@ -103,7 +122,7 @@ public:
     // connection, and a strong reference would form a cycle through handler_.
     handler_ = std::make_shared<http2_handler>(
         socket_.lowest_layer().get_executor(),
-        socket_.lowest_layer().remote_endpoint(ec),
+        remote_tcp_endpoint(socket_.lowest_layer(), ec),
         [weak_self = std::weak_ptr<connection>(this->shared_from_this())]() {
           if (auto self = weak_self.lock()) {
             self->do_write();

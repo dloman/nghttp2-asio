@@ -65,6 +65,19 @@ boost::system::error_code http2_impl::listen_and_serve(
                                    mux_, asynchronous);
 }
 
+boost::system::error_code
+http2_impl::listen_and_serve_unix(boost::system::error_code &ec,
+                                  const std::string &path, bool asynchronous) {
+  if (external_io_context_) {
+    server_.reset(new server(*external_io_context_, tls_handshake_timeout_,
+                             read_timeout_));
+  } else {
+    server_.reset(new server(num_threads_, tls_handshake_timeout_,
+                             read_timeout_));
+  }
+  return server_->listen_and_serve_unix(ec, path, backlog_, mux_, asynchronous);
+}
+
 void http2_impl::num_threads(size_t num_threads) { num_threads_ = num_threads; }
 
 void http2_impl::backlog(int backlog) { backlog_ = backlog; }

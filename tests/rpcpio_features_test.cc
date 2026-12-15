@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 #include <nghttp2/asio_http2.h>
@@ -307,6 +308,78 @@ void test_on_goaway() {
   io_thread.join();
 }
 
+void test_unix_domain_socket_round_trip() {
+  const std::string sock_path =
+      "/tmp/nghttp2_uds_" + std::to_string(::getpid()) + ".sock";
+  ::unlink(sock_path.c_str());
+
+  boost::asio::io_context io_context;
+  server::http2 server(io_context);
+
+  std::atomic<bool> request_served{false};
+  CHECK(server.handle("/uds", [&](const server::request &req,
+                                  const server::response &res) {
+    CHECK(req.tls_peer_certificate() == nullptr);
+    request_served = true;
+    res.write_head(200);
+    res.end("uds-ok");
+  }));
+
+  boost::system::error_code ec;
+  CHECK(!server.listen_and_serve_unix(ec, sock_path, /*asynchronous=*/true));
+  CHECK(!ec);
+
+  std::thread io_thread([&]() { io_context.run(); });
+
+  {
+    boost::asio::io_context client_io;
+    boost::asio::local::stream_protocol::endpoint endpoint(sock_path);
+    client::session sess(client_io, endpoint, 5s);
+    sess.read_timeout(5s);
+
+    std::atomic<bool> connected{false};
+    std::atomic<bool> response_done{false};
+    std::string body;
+    sess.on_connect([&](boost::asio::ip::tcp::endpoint) { connected = true; });
+
+    const auto connect_deadline = std::chrono::steady_clock::now() + 5s;
+    while (!connected && std::chrono::steady_clock::now() < connect_deadline) {
+      client_io.run_one();
+    }
+    CHECK(connected);
+
+    boost::system::error_code client_ec;
+    const client::request *req = sess.submit(
+        client_ec, "GET", "http://localhost/uds", header_map{});
+    CHECK(!client_ec);
+    CHECK(req != nullptr);
+
+    req->on_response([&](const client::response &res) {
+      CHECK(res.status_code() == 200);
+      res.on_data([&](const uint8_t *data, std::size_t len) {
+        if (len > 0) {
+          body.append(reinterpret_cast<const char *>(data), len);
+        }
+      });
+    });
+    req->on_close([&](uint32_t) { response_done = true; });
+
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (!response_done && std::chrono::steady_clock::now() < deadline) {
+      client_io.run_one();
+    }
+    CHECK(response_done);
+    CHECK(body == "uds-ok");
+  }
+
+  CHECK(request_served);
+
+  server.stop();
+  io_context.stop();
+  io_thread.join();
+  ::unlink(sock_path.c_str());
+}
+
 } // namespace
 
 int main() {
@@ -314,6 +387,7 @@ int main() {
   test_external_io_context_lifecycle();
   test_response_trailers_and_ordering();
   test_on_goaway();
+  test_unix_domain_socket_round_trip();
   std::cout << "All rpcpio feature tests passed." << std::endl;
   return 0;
 }

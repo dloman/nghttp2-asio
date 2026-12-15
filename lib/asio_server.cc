@@ -118,6 +118,57 @@ server::listen_and_serve(boost::system::error_code &ec,
   return ec;
 }
 
+boost::system::error_code
+server::listen_and_serve_unix(boost::system::error_code &ec,
+                              const std::string &path, int backlog,
+                              serve_mux &mux, bool asynchronous) {
+  ec.clear();
+
+  if (bind_and_listen_unix(ec, path, backlog)) {
+    return ec;
+  }
+
+  for (auto &acceptor : unix_acceptors_) {
+    start_accept(acceptor, mux);
+  }
+
+  if (uses_external_io_context_) {
+    if (!asynchronous) {
+      external_io_context_->run();
+    }
+  } else {
+    io_context_pool_->run(asynchronous);
+  }
+
+  return ec;
+}
+
+boost::system::error_code
+server::bind_and_listen_unix(boost::system::error_code &ec,
+                             const std::string &path, int backlog) {
+  auto endpoint = boost::asio::local::stream_protocol::endpoint(path);
+  auto acceptor = boost::asio::local::stream_protocol::acceptor(get_io_context());
+
+  if (acceptor.open(endpoint.protocol(), ec)) {
+    return ec;
+  }
+
+  if (acceptor.bind(endpoint, ec)) {
+    return ec;
+  }
+
+  if (acceptor.listen(
+          backlog == -1 ? boost::asio::socket_base::max_listen_connections
+                        : backlog,
+          ec)) {
+    return ec;
+  }
+
+  unix_acceptors_.push_back(std::move(acceptor));
+  ec.clear();
+  return ec;
+}
+
 boost::system::error_code server::bind_and_listen(boost::system::error_code &ec,
                                                   const std::string &address,
                                                   const std::string &port,
@@ -304,9 +355,57 @@ void server::start_accept(tcp::acceptor &acceptor, serve_mux &mux) {
           }));
 }
 
+void server::start_accept(
+    boost::asio::local::stream_protocol::acceptor &acceptor, serve_mux &mux) {
+  {
+    std::lock_guard<std::mutex> lock(acceptors_mutex_);
+    if (!acceptor.is_open()) {
+      return;
+    }
+  }
+
+  boost::asio::strand<boost::asio::any_io_executor> conn_strand(
+      get_io_context().get_executor());
+  auto new_connection =
+      std::make_shared<connection<boost::asio::local::stream_protocol::socket>>(
+          mux, tls_handshake_timeout_, read_timeout_, conn_strand);
+
+  track_connection(
+      [w = std::weak_ptr<
+           connection<boost::asio::local::stream_protocol::socket>>(
+           new_connection),
+       conn_strand]() {
+        boost::asio::dispatch(conn_strand, [w]() {
+          if (auto c = w.lock()) {
+            c->stop();
+          }
+        });
+      });
+
+  std::lock_guard<std::mutex> accept_lock(acceptors_mutex_);
+  if (!acceptor.is_open()) {
+    return;
+  }
+  acceptor.async_accept(
+      new_connection->socket(),
+      boost::asio::bind_executor(
+          conn_strand,
+          [this, &acceptor, &mux,
+           new_connection](const boost::system::error_code &e) {
+            if (!e) {
+              new_connection->start_read_deadline();
+              new_connection->start();
+            }
+            start_accept(acceptor, mux);
+          }));
+}
+
 void server::stop_listening() {
   std::lock_guard<std::mutex> lock(acceptors_mutex_);
   for (auto &acceptor : acceptors_) {
+    acceptor.close();
+  }
+  for (auto &acceptor : unix_acceptors_) {
     acceptor.close();
   }
 }

@@ -48,7 +48,7 @@ public:
   virtual ~session_tls_impl();
 
   virtual void start_connect(tcp::resolver::results_type results);
-  virtual tcp::socket &socket();
+  virtual void on_connected_socket();
   virtual void read_socket(
       std::function<void(const boost::system::error_code &ec, std::size_t n)>
           h);

@@ -65,7 +65,9 @@ void session_tcp_impl::start_connect(tcp::resolver::results_type results) {
       });
 }
 
-tcp::socket &session_tcp_impl::socket() { return socket_; }
+void session_tcp_impl::on_connected_socket() {
+  socket_.set_option(boost::asio::ip::tcp::no_delay(true));
+}
 
 void session_tcp_impl::read_socket(
     std::function<void(const boost::system::error_code &ec, std::size_t n)> h) {

@@ -171,6 +171,12 @@ public:
                    const std::string &address, const std::string &port,
                    bool asynchronous = false);
 
+  // Starts listening on a Unix domain socket path and serves incoming
+  // requests in cleartext HTTP/2.
+  boost::system::error_code listen_and_serve_unix(boost::system::error_code &ec,
+                                                  const std::string &path,
+                                                  bool asynchronous = false);
+
   // Registers request handler |cb| with path pattern |pattern|.  This
   // function will fail and returns false if same pattern has been
   // already registered or |pattern| is empty string.  Otherwise

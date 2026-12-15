@@ -28,6 +28,7 @@ set(NGHTTP2_ASIO_SOURCES
   asio_client_session_impl.cc
   asio_client_session_tcp_impl.cc
   asio_client_session_tls_impl.cc
+  asio_client_session_uds_impl.cc
   asio_client_response.cc
   asio_client_response_impl.cc
   asio_client_request.cc

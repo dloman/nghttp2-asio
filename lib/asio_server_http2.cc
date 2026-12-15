@@ -68,6 +68,11 @@ boost::system::error_code http2::listen_and_serve(
   return impl_->listen_and_serve(ec, &tls_context, address, port, asynchronous);
 }
 
+boost::system::error_code http2::listen_and_serve_unix(
+    boost::system::error_code &ec, const std::string &path, bool asynchronous) {
+  return impl_->listen_and_serve_unix(ec, path, asynchronous);
+}
+
 void http2::num_threads(size_t num_threads) { impl_->num_threads(num_threads); }
 
 void http2::backlog(int backlog) { impl_->backlog(backlog); }
